@@ -33,8 +33,8 @@
 
 1. **Intentional deviation, at the owner's request.** The research document was folded into the
    spec and then deleted, so **Appendix A** keeps the verified facts about the official sources
-   (endpoints, formats, reachability, prior art) as input for `/speckit-plan`. FR-024–FR-028
-   (config-only URLs, proxy, PR-gated CI) and the stdio requirement (FR-002) are owner-mandated
+   (endpoints, formats, reachability, prior art) as input for `/speckit-plan`. FR-030–FR-037
+   (config-only URLs, proxy, isolated source client, PR-gated CI) and the stdio requirement (FR-002) are owner-mandated
    constraints that also appear in the constitution. The user stories, the tool behaviour and the
    success criteria themselves stay implementation-agnostic; the spec doesn't fix a language,
    library or code structure.
@@ -49,6 +49,6 @@
      worker.
    - Merge-gating tests are fully offline (a recorded fake source, with network blocked). Live
      checks run as a scheduled, non-blocking contract suite and a self-check command on the
-     production host (FR-029, FR-035–FR-039).
+     production host (FR-029, FR-038–FR-042).
    - If a source failure leaves nothing cached, the server returns `SOURCE_UNAVAILABLE`, never an
      empty result (FR-026).
