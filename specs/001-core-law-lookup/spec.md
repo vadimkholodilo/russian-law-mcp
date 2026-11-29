@@ -284,19 +284,22 @@ the current edition date is present, and the table of contents contains article 
 - **FR-033**: An invalid configuration (malformed URL, unreachable proxy) MUST cause a clear error
   at startup or on first use. The server MUST NOT fail silently.
 
-**Source isolation** (Constitution VI)
+**External API isolation** (Constitution VI: applies to every external API; this feature has
+one, the consolidated-text service)
 
-- **FR-034**: All communication with the official source MUST go through a single, isolated
-  source client. The client's interface MUST be designed around the needs of this server: find
-  acts, get an act with its editions and status, and get an edition's structured content
-  (structural units and articles, verbatim). It MUST NOT be a method-for-method mirror of the
-  remote endpoints. It returns the project's own models, never raw source payloads.
-- **FR-035**: Source-specific details (endpoints, query formats, identifier formats, date
-  formats, HTML structure, paging, quirks) MUST NOT appear outside the client. An upstream API
-  change MUST require edits only inside the client and its recorded fixtures.
-- **FR-036**: The client MUST report failures only as typed source errors (unreachable with a
-  failure class, not found, contract changed). One shared client test suite MUST run against
-  both the recorded fake source and the live source.
+- **FR-034**: All communication with an external API MUST go through that API's own isolated
+  client. In this feature, that's the client for the consolidated-text service. Its interface
+  MUST be designed around the needs of this server: find acts, get an act with its editions and
+  status, and get an edition's structured content (structural units and articles, verbatim). It
+  MUST NOT be a method-for-method mirror of the remote endpoints. It returns the project's own
+  models, never raw payloads.
+- **FR-035**: API-specific details (endpoints, query formats, identifier formats, date formats,
+  markup, paging, quirks) MUST NOT appear outside the client. An upstream API change MUST
+  require edits only inside that client and its recorded fixtures.
+- **FR-036**: Clients MUST report failures only as the shared typed errors (unreachable with a
+  failure class, not found, contract changed), and MUST share the configuration, proxy,
+  retry and logging rules (FR-021, FR-027, FR-030–FR-033). Each client MUST have one test suite
+  that runs against both its recorded fake and the live API.
 
 **Engineering workflow**
 

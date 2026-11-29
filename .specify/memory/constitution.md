@@ -84,32 +84,36 @@ articles that don't exist.
   are added in later features, not speculatively.
 - Dependencies MUST be few and justified. The official MCP Python SDK and an HTTP client are
   expected; anything else needs a one-line justification in the plan.
-- No speculative abstraction layers. The source client boundary (VI) is required. A
-  multi-provider plugin system is not: add one only once a second source actually exists.
+- No speculative abstraction layers. Every external API gets its own client boundary (VI), and
+  that is required. A generic multi-provider plugin system or a shared "base client" framework is
+  not: add one only once real duplication across clients justifies it.
 
 ### VI. Maintainable Code
 
 - Code MUST be easy to read and change: small modules with one responsibility each, clear names,
   no dead code, no copy-paste duplication.
 - Separate concerns: MCP tool layer → domain/service layer (aliases, article-number
-  normalisation, caching and freshness, formatting responses) → **source client**. The domain
-  layer MUST be pure and testable without the network.
-- **Isolated source client.** Every interaction with a government API lives in one dedicated
-  client package. Nothing outside it may know source URLs or paths, request or query formats,
-  wire field names, source identifiers' internal meaning, date formats, HTML markup, or the
-  source's quirks.
-- **The client exposes a clean, domain-shaped interface. It does not mirror the remote API
-  method by method.** It offers operations in the project's own terms (e.g. "find acts matching
-  these criteria", "get an act with its editions", "get the structured content of an edition")
-  and returns the project's own typed models: acts, editions, structural units and articles,
-  already parsed. How it fulfils a call behind the scenes is its own business: which endpoints
-  it uses, in what order, how it pages, parses HTML or works around quirks.
-- The client raises typed source errors only: unreachable (with failure class), not found, and
-  contract changed. Callers never see raw HTTP errors or parser exceptions.
-- When the government API changes, the fix MUST be confined to the client package (plus its
+  normalisation, caching and freshness, formatting responses) → **external API clients**. The
+  domain layer MUST be pure and testable without the network.
+- **One isolated client per external API.** This applies to *every* external or public API the
+  project talks to: the official legal portal today, and later court sites, the publication
+  API, or anything else. Each API gets its own dedicated client package. Nothing outside a client
+  may know that API's URLs or paths, request or query formats, wire field names, what its
+  identifiers mean internally, its date formats, its markup, its pagination, or its quirks.
+- **Each client exposes a clean, domain-shaped interface. It does not mirror the remote API
+  method by method.** It offers operations in the project's own terms (for the legal portal,
+  e.g.: "find acts matching these criteria", "get an act with its editions", "get the
+  structured content of an edition") and returns the project's own typed models, already
+  parsed. How a client fulfils a call behind the scenes is its own business: which endpoints it
+  uses, in what order, how it pages, parses or works around quirks.
+- Every client raises only a common set of typed errors: unreachable (with failure class), not
+  found, and contract changed. Callers never see raw HTTP errors or parser exceptions. Every
+  client follows the shared rules for configuration (URLs in config), the proxy setting,
+  timeouts and retries, and structured failure logging (VII).
+- When an external API changes, the fix MUST be confined to that API's client package (plus its
   recorded fixtures). If a change leaks outside it, that's a design defect.
-- The same client test suite MUST run against both the recorded fake source (merge-gating) and
-  the live source (the contract suite), so the interface is what's being tested, not the
+- Each client MUST have one test suite that runs against both its recorded fake (merge-gating)
+  and the live API (the contract suite), so the interface is what's being tested, not the
   endpoints.
 - Public functions MUST be type-annotated. Code MUST pass the linter, formatter and type checker
   configured in the repo (e.g. `ruff` and a type checker) with zero warnings. CI enforces this.
