@@ -34,7 +34,7 @@
 1. **Intentional deviation, at the owner's request.** The research document was folded into the
    spec and then deleted, so **Appendix A** keeps the verified facts about the official sources
    (endpoints, formats, reachability, prior art) as input for `/speckit-plan`. FR-030–FR-038
-   (config-only URLs, proxy, isolated source client, PR-gated CI) and the stdio requirement (FR-002) are owner-mandated
+   (config-only URLs, proxy, isolated API clients with declared contracts, PR-gated CI) and the stdio requirement (FR-002) are owner-mandated
    constraints that also appear in the constitution. The user stories, the tool behaviour and the
    success criteria themselves stay implementation-agnostic; the spec doesn't fix a language,
    library or code structure.
