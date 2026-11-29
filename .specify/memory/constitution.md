@@ -110,6 +110,15 @@ articles that don't exist.
   found, and contract changed. Callers never see raw HTTP errors or parser exceptions. Every
   client follows the shared rules for configuration (URLs in config), the proxy setting,
   timeouts and retries, and structured failure logging (VII).
+- **Explicit contracts with Pydantic.** Every external API response the client relies on MUST be
+  validated against an explicit Pydantic model (the *wire contract*), which stays private to
+  that client. The contract declares exactly the fields and types the client uses. Fields it
+  doesn't use are ignored, so a harmless addition upstream doesn't break anything. A missing or
+  mistyped field fails validation and becomes a `contract changed` error, and its Pydantic
+  error details (field path, expected vs. actual) go to the log.
+- The project's own models (the clients' return types, MCP tool inputs and outputs, and
+  configuration) are also Pydantic models. Wire contracts and domain models are separate
+  classes. A client maps one to the other, so wire field names never leak out.
 - When an external API changes, the fix MUST be confined to that API's client package (plus its
   recorded fixtures). If a change leaks outside it, that's a design defect.
 - Each client MUST have one test suite that runs against both its recorded fake (merge-gating)
@@ -138,6 +147,10 @@ articles that don't exist.
   (3.14 at ratification) and SHOULD support 3.11+.
 - **Dependency management:** `uv` (`pyproject.toml` + `uv.lock`). No requirements.txt, poetry
   or pipenv.
+- **Data contracts:** Pydantic v2, on the **latest release** (2.14.4 at ratification; declare
+  `pydantic>=2.14,<3`, with the exact version pinned in `uv.lock`). Keep it up to date with
+  routine lock refreshes. The MCP Python SDK already depends on Pydantic, so this adds no new
+  dependency.
 - **Transport:** MCP over stdio (stdin/stdout) only. Logs go to stderr. Nothing other than
   protocol messages may be written to stdout.
 - **Packaging:** no Docker. The server must be installable and runnable with `uv` / `uvx`, or

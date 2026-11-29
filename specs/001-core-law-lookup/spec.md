@@ -300,34 +300,39 @@ one, the consolidated-text service)
   failure class, not found, contract changed), and MUST share the configuration, proxy,
   retry and logging rules (FR-021, FR-027, FR-030–FR-033). Each client MUST have one test suite
   that runs against both its recorded fake and the live API.
+- **FR-037**: Each client MUST validate every external response it relies on against an
+  explicitly declared contract that lists exactly the fields and types it uses, and ignores the
+  rest. A contract violation MUST produce a `SOURCE_FORMAT_CHANGED` error for the agent and a
+  log entry that names the offending field, what was expected and what was received
+  (Constitution VI: Pydantic).
 
 **Engineering workflow**
 
-- **FR-037**: The repository MUST include CI that runs on every pull request: lint and format
+- **FR-038**: The repository MUST include CI that runs on every pull request: lint and format
   check, type check, the no-hard-coded-URLs check (FR-030), unit tests, and the hermetic
   integration tests. Every one of these checks MUST be required for merging into `main`. The
-  live contract suite (FR-041) MUST NOT be a required check.
+  live contract suite (FR-042) MUST NOT be a required check.
 
 **Testing** (Constitution IV: no network in merge-gating tests)
 
-- **FR-038**: The **integration suite** is the primary suite. It MUST start the real server as a
+- **FR-039**: The **integration suite** is the primary suite. It MUST start the real server as a
   subprocess and drive it over stdio as an MCP client would, with the server's configuration
   pointing at a **local fake source** that serves **recorded real responses**. For each tool it
   MUST cover: success, not found, invalid input, and source failures (timeout, connection
   refused, HTTP 5xx, malformed body). It MUST also cover serving from cache with the
   "from cache" label, the case of no cache combined with an unavailable source, lazy
   re-verification picking up a new edition, and routing through a configured proxy.
-- **FR-039**: The merge-gating suites (unit + integration) MUST block all outbound network
+- **FR-040**: The merge-gating suites (unit + integration) MUST block all outbound network
   access, and MUST fail if any test tries to reach a real host.
-- **FR-040**: Unit tests MUST cover article-number normalisation, alias resolution, splitting acts
+- **FR-041**: Unit tests MUST cover article-number normalisation, alias resolution, splitting acts
   into articles, building the table of contents, and freshness decisions (fresh / stale /
   fallback).
-- **FR-041**: A **live contract suite** MUST exist, as an opt-in marker that's off by default,
+- **FR-042**: A **live contract suite** MUST exist, as an opt-in marker that's off by default,
   checking stable facts against the real official API: every alias resolves, УК РФ art. 105
   exists with its known heading, and response shapes are as expected. It runs on a schedule on
   the production host, using the self-check command or the suite itself. It MAY also run in CI
   as a scheduled, non-blocking job.
-- **FR-042**: The repository MUST include a command that re-records the fixtures from the live
+- **FR-043**: The repository MUST include a command that re-records the fixtures from the live
   source. Fixtures MUST be real captures, trimmed only by cutting whole articles out of large
   acts, never by editing text.
 
