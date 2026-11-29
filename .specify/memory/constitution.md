@@ -45,23 +45,36 @@ articles that don't exist.
   24 hours).
 - Requests to official sources MUST be sequential and polite, with timeouts and retry with
   backoff. Parallel bursts are forbidden; the portal is known to time out under them.
-- When the source is unreachable, the server MUST report that clearly. It MAY serve cached
-  edition content only if it labels it with the edition date and states that currency could
-  not be re-verified.
+- Freshness is **lazy** (stale-while-revalidate). The source is re-checked on a request when a
+  cached fact is older than its freshness window. There's no separate worker or daemon. The
+  cache MUST live on disk, survive restarts of the server process, and be safe if two server
+  processes share it.
+- When the source can't be reached (or fails) and cached content exists, the server MUST serve
+  the cached content **labelled as coming from cache**: when it was cached, when it was last
+  verified against the source, and why re-verification failed. When nothing is cached, the
+  server MUST return an explicit "source unavailable" error and no legal text.
 
-### IV. Integration-Test First
+### IV. Hermetic Tests, Integration First
 
-- Integration tests that call the **real official APIs** are the primary test suite. Every MCP
-  tool MUST have integration tests covering its success path and its not-found path, against
-  well-known stable acts (e.g. УК РФ art. 105, ГК РФ part 1).
-- Integration tests MUST assert on stable facts, such as existence, structure and known
-  headings. They MUST NOT assert on text that could change with the next amendment.
-- Unit tests are for pure logic only: parsing, alias resolution, input normalisation, and
-  formatting responses. They MAY use small recorded fixtures.
-- Mocking the official API in place of an integration test is not allowed. Unit tests can mock
-  it, but they don't count as coverage of a tool.
-- Integration tests MUST be runnable with a single command and MUST be clearly marked, so they
-  can be skipped when the network is unavailable.
+- **Merge-gating tests MUST NOT touch the network.** The official site being unreachable from a
+  CI runner MUST NOT be able to make a required check fail. The test runner MUST block outbound
+  sockets so that this rule is enforced rather than just hoped for.
+- **Integration tests are the primary suite.** They run the real server end to end (over stdio,
+  with the real HTTP client, cache and config loading) against a **local fake source** that
+  serves **recorded real responses** from the official API. The fake source is selected purely
+  through configuration (URLs are config, see Technical Constraints). Every MCP tool MUST have
+  integration tests for its success, not-found, invalid-input and source-failure paths
+  (timeout, connection refused, HTTP 5xx, malformed body), including serving from cache.
+- Recorded fixtures MUST be real captures, never hand-written. They come with a script that
+  re-records them from the live source, so a diff shows exactly what changed upstream.
+- **Unit tests** are for pure logic: parsing, alias resolution, normalisation, freshness
+  decisions, and formatting responses.
+- **Live contract tests** (against the real official API) are a separate suite. They're opt-in,
+  and they are **never** a required merge check. They run on a schedule from the production host
+  (the box where the server actually runs), and are optionally run in CI as a non-blocking
+  signal. A failure MUST be classified as either "source unreachable" (a network problem, not
+  actionable in code) or "contract changed" (the response shape changed, so the code must
+  change).
 
 ### V. Minimal Code, Reuse First
 
@@ -85,6 +98,17 @@ articles that don't exist.
 - Configuration MUST NOT be hard-coded (see Technical Constraints → Configuration).
 - Errors MUST be explicit and typed (stable error codes). Exceptions MUST NOT be swallowed
   silently.
+
+### VII. Diagnosable Failures
+
+- Every failure involving the source MUST be logged with: the operation (which tool or step),
+  the endpoint by its config name and path (no secrets), the failure class (DNS, connect,
+  timeout, HTTP status, malformed response), the number of attempts, the duration, and whether a
+  cached response was served instead.
+- Logs are structured (one JSON object per line). They go to stderr by default and optionally to
+  a log file set in config, because the MCP client may discard a stdio child's stderr.
+- Tool errors returned to the agent carry a stable error code and a short human-readable reason.
+  They never include stack traces or credentials.
 
 ## Technical Constraints
 
@@ -118,12 +142,14 @@ articles that don't exist.
 - **All changes reach `main` through pull requests.** Direct pushes to `main` are blocked by
   branch protection, and that applies to admins too. A PR can be merged only when **all required
   status checks pass**: lint/format, type check, the "no hard-coded URLs" check, unit tests, and
-  integration tests. Each new check is registered as required as soon as it exists in CI.
+  the hermetic integration tests. Each new check is registered as required as soon as it exists
+  in CI. Live contract tests are never a required check.
 - CI runs on GitHub Actions and uses `uv` (`uv sync --locked`).
 - A change is done when both the unit and integration suites pass locally and the server has
   been exercised end to end over stdio by a real MCP client (MCP Inspector or Hermes).
-- Undocumented endpoints of official sources MUST be covered by a smoke-test integration test,
-  so that changes to the source are detected quickly.
+- Undocumented endpoints of official sources MUST be covered by the live contract suite, which
+  runs on a schedule from the production host, so that changes to the source are detected
+  quickly.
 
 ## Governance
 

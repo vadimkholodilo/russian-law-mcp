@@ -45,4 +45,10 @@
    - Only the current edition. Point-in-time lookups are deferred.
    - An ambiguous alias such as `ГК РФ` (without a part) returns "ambiguous" rather than a
      default part.
-   - The edition-recheck interval is 6 h (FR-020, SC-005).
+   - The edition-recheck interval is 6 h (FR-020, SC-005), checked lazily per request, with no
+     worker.
+   - Merge-gating tests are fully offline (a recorded fake source, with network blocked). Live
+     checks run as a scheduled, non-blocking contract suite and a self-check command on the
+     production host (FR-029, FR-035–FR-039).
+   - If a source failure leaves nothing cached, the server returns `SOURCE_UNAVAILABLE`, never an
+     empty result (FR-026).

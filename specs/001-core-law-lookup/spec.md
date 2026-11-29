@@ -64,10 +64,17 @@ present, and that the official link resolves.
 4. **Given** an article that the official text marks as repealed ("утратила силу"), **When** it
    is requested, **Then** the server returns it as it appears in the official text (heading +
    repeal note), and flags it as repealed.
-5. **Given** the official source is unreachable, **When** any article is requested, **Then** the
-   server returns a clear "source unavailable" error. It MAY return cached edition text, but only
-   when that text is explicitly labelled with its edition date and the warning "currency not
-   re-verified".
+5. **Given** the article was fetched before and the official source is now unreachable, **When**
+   it is requested, **Then** the server returns the cached text labelled as **from cache**. The
+   label gives the edition date, when it was last verified against the source, and the reason
+   re-verification failed (e.g. "connect timeout"). The server also logs the failure.
+6. **Given** the article was never fetched and the official source is unreachable, **When** it
+   is requested, **Then** the server returns a `SOURCE_UNAVAILABLE` error with the failure reason
+   and no legal text.
+7. **Given** the cached "current edition" fact is older than its freshness window and the source
+   is reachable, **When** the article is requested, **Then** the server re-verifies the current
+   edition during the request. If the current edition has changed, the response comes from the
+   new edition.
 
 ---
 
@@ -216,10 +223,14 @@ the current edition date is present, and the table of contents contains article 
 - **FR-019**: Every response containing legal text or act metadata MUST include provenance: act
   identity, edition date, edition status, official source URL, and retrieval timestamp
   (Constitution II).
-- **FR-020**: The server MUST re-verify which edition is current at least every 6 hours per act.
-  Text of a given edition MAY be reused indefinitely (Constitution III).
+- **FR-020**: Freshness MUST be lazy (stale-while-revalidate). Which edition is current, and an
+  act's status, are re-verified **during a request** whenever the cached fact is older than the
+  freshness window (default 6 hours, configurable). The text of a given edition is cached
+  indefinitely (Constitution III). No background worker or separate process is required.
 - **FR-021**: Requests to the official source MUST be sequential, with a timeout, and retried with
-  backoff on timeouts or transient errors before failing.
+  backoff on timeouts or transient errors before failing. The total time the agent waits during
+  re-verification MUST be bounded (configurable). When the bound is exceeded, the server falls
+  back to the cache as described in FR-025.
 - **FR-022**: All failures MUST be returned as structured, machine-readable errors with a stable
   error code and a human-readable message. At minimum: `ACT_NOT_FOUND`, `ARTICLE_NOT_FOUND`,
   `AMBIGUOUS_ACT`, `INVALID_INPUT`, `SOURCE_UNAVAILABLE`, `SOURCE_FORMAT_CHANGED`.
@@ -227,38 +238,81 @@ the current edition date is present, and the table of contents contains article 
   come from the official consolidated-text service of the Official Internet Portal of Legal
   Information (see Appendix A).
 
+**Cache**
+
+- **FR-024**: The cache MUST be stored on disk at a configurable location. It MUST survive
+  restarts of the server process, MUST be safe when more than one server process uses it at
+  the same time, and MUST be safe to delete (the only effect is slower responses).
+- **FR-025**: Every response MUST include a **freshness** block: `served_from` (`source` or
+  `cache`), `cached_at`, and `verified_at` (when the fact was last confirmed against the
+  source). When it was served from cache because re-verification failed, the block MUST also
+  include a `stale_reason` (failure class + short message). The tool description MUST tell the
+  agent to pass this on to the lawyer.
+- **FR-026**: Search results MAY be cached for a short window (configurable). A search that fails
+  against the source with no cached result MUST return `SOURCE_UNAVAILABLE`. It must never
+  return an empty list, because "no such act" and "couldn't check" have to stay
+  distinguishable.
+
+**Diagnostics**
+
+- **FR-027**: Every failure involving the source MUST be logged as one structured JSON line with:
+  the tool/operation, the endpoint's config name and path, the failure class (`dns`, `connect`,
+  `timeout`, `http_status`, `malformed_response`), the HTTP status if any, the attempt count, the
+  duration, and whether a cached response was served. Proxy credentials MUST be redacted.
+- **FR-028**: Logs MUST go to stderr by default, and optionally also to a log file set in
+  configuration, because the MCP host may discard a stdio child's stderr. The log level MUST be
+  configurable.
+- **FR-029**: The server MUST provide a non-MCP **self-check command** that runs one known lookup
+  per source endpoint against the configured live source. It prints a pass/fail summary in which
+  every failure is classified as `unreachable` or `contract_changed`, and it exits non-zero on
+  failure. It's for operators and cron on the production host.
+
 **Configuration and network**
 
-- **FR-024**: All source URLs (base URLs, endpoint paths, and official-link templates) MUST come
+- **FR-030**: All source URLs (base URLs, endpoint paths, and official-link templates) MUST come
   from configuration. The code MUST contain no hard-coded URLs, and an automated CI check MUST
   enforce this.
-- **FR-025**: The repository MUST ship a default configuration that works out of the box. The
+- **FR-031**: The repository MUST ship a default configuration that works out of the box. The
   user MUST be able to override any value without editing the code (via a config file path
   and/or environment variables), including the source URLs, the timeouts and retry policy, the
   cache location, and the edition-recheck interval (FR-020).
-- **FR-026**: The server MUST accept an optional HTTP(S) proxy, set through configuration or an
+- **FR-032**: The server MUST accept an optional HTTP(S) proxy, set through configuration or an
   environment variable. When it's set, all outbound requests MUST go through it; when it isn't,
   requests go direct. Proxy credentials MUST NOT appear in logs, errors or tool output. An
   integration test MUST verify that requests actually go through a configured proxy (e.g. a local
   test proxy).
-- **FR-027**: An invalid configuration (malformed URL, unreachable proxy) MUST cause a clear error
+- **FR-033**: An invalid configuration (malformed URL, unreachable proxy) MUST cause a clear error
   at startup or on first use. The server MUST NOT fail silently.
 
 **Engineering workflow**
 
-- **FR-028**: The repository MUST include CI that runs on every pull request: lint and format
-  check, type check, the no-hard-coded-URLs check (FR-024), unit tests, and integration tests.
-  Every one of these checks MUST be required for merging into `main`.
+- **FR-034**: The repository MUST include CI that runs on every pull request: lint and format
+  check, type check, the no-hard-coded-URLs check (FR-030), unit tests, and the hermetic
+  integration tests. Every one of these checks MUST be required for merging into `main`. The
+  live contract suite (FR-038) MUST NOT be a required check.
 
-**Testing**
+**Testing** (Constitution IV: no network in merge-gating tests)
 
-- **FR-029**: Each tool MUST have integration tests that run against the live official source and
-  cover the success, not-found and invalid-input paths. These tests MUST be the primary suite and
-  must be runnable by a single command (Constitution IV).
-- **FR-030**: At least one end-to-end test MUST start the server as a subprocess and drive it over
-  stdio as a real MCP client would.
-- **FR-031**: Unit tests MUST cover article-number normalisation, alias resolution, splitting acts
-  into articles and building the table of contents, using small recorded fixtures.
+- **FR-035**: The **integration suite** is the primary suite. It MUST start the real server as a
+  subprocess and drive it over stdio as an MCP client would, with the server's configuration
+  pointing at a **local fake source** that serves **recorded real responses**. For each tool it
+  MUST cover: success, not found, invalid input, and source failures (timeout, connection
+  refused, HTTP 5xx, malformed body). It MUST also cover serving from cache with the
+  "from cache" label, the case of no cache combined with an unavailable source, lazy
+  re-verification picking up a new edition, and routing through a configured proxy.
+- **FR-036**: The merge-gating suites (unit + integration) MUST block all outbound network
+  access, and MUST fail if any test tries to reach a real host.
+- **FR-037**: Unit tests MUST cover article-number normalisation, alias resolution, splitting acts
+  into articles, building the table of contents, and freshness decisions (fresh / stale /
+  fallback).
+- **FR-038**: A **live contract suite** MUST exist, as an opt-in marker that's off by default,
+  checking stable facts against the real official API: every alias resolves, УК РФ art. 105
+  exists with its known heading, and response shapes are as expected. It runs on a schedule on
+  the production host, using the self-check command or the suite itself. It MAY also run in CI
+  as a scheduled, non-blocking job.
+- **FR-039**: The repository MUST include a command that re-records the fixtures from the live
+  source. Fixtures MUST be real captures, trimmed only by cutting whole articles out of large
+  acts, never by editing text.
 
 ### Key Entities
 
@@ -279,8 +333,9 @@ the current edition date is present, and the table of contents contains article 
 
 ### Measurable Outcomes
 
-- **SC-001**: 100% of article texts returned during testing match the official source word for
-  word, as verified by integration tests on at least 10 articles across 5 codes.
+- **SC-001**: 100% of article texts returned match the official source word for word. This is
+  verified by integration tests against recorded official responses (at least 10 articles across
+  5 codes) and by the live contract suite.
 - **SC-002**: In 100% of tested requests for non-existent acts or articles, the server returns an
   explicit not-found result and no legal text. At least 20 negative cases are tested.
 - **SC-003**: The agent gets from an alias + article number to the verbatim text in **one** tool
@@ -292,15 +347,24 @@ the current edition date is present, and the table of contents contains article 
   within 6 hours, with no manual action.
 - **SC-006**: 100% of responses containing legal text include complete provenance (all five
   fields).
-- **SC-007**: The integration suite passes from both hosting environments (the Hermes box and the
-  Russian box).
-- **SC-008**: Pointing the server at a different source host, or routing it through a proxy, takes
+- **SC-007**: The merge-gating suites pass with the network fully disconnected. The live contract
+  suite passes from both hosting environments (the Hermes box and the Russian box).
+- **SC-008**: With the official source unreachable, 100% of requests for previously fetched
+  articles still return text, each labelled "from cache" with a reason. 100% of requests for
+  never-fetched articles return `SOURCE_UNAVAILABLE`.
+- **SC-009**: For every simulated source failure, an operator can tell from a single log line
+  which endpoint failed, how it failed, and whether the cache was used.
+- **SC-010**: Pointing the server at a different source host, or routing it through a proxy, takes
   only a configuration change. No code edits are needed, as verified by a test.
-- **SC-009**: No change reaches `main` without a pull request in which every required check
+- **SC-011**: No change reaches `main` without a pull request in which every required check
   passed.
 
 ## Assumptions
 
+- Hermes keeps a stdio MCP server running for its whole session: it connects once, respawns the
+  server if it dies, and stops it on shutdown. It doesn't spawn the server per request (checked
+  in Hermes' MCP lifecycle code, 2026-11-29). Because the server can still be restarted at any
+  time, the cache lives on disk and freshness is checked lazily, per request.
 - The server runs next to the Hermes agent (same host or container) and is launched by Hermes as a
   stdio subprocess. Network access to `pravo.gov.ru` hosts is available. This was verified from
   both boxes on 2026-11-29.
