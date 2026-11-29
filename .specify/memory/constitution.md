@@ -151,6 +151,13 @@ articles that don't exist.
   `pydantic>=2.14,<3`, with the exact version pinned in `uv.lock`). Keep it up to date with
   routine lock refreshes. The MCP Python SDK already depends on Pydantic, so this adds no new
   dependency.
+- **Configuration loading and validation:** `pydantic-settings` (latest, 2.16.3 at
+  ratification; declare `pydantic-settings>=2.16,<3`). Configuration is one typed settings
+  model, validated at startup. Sources are layered, highest priority first: environment
+  variables (one project prefix, nested via a delimiter), then an optional user TOML file given
+  by path, then the default TOML file shipped in the repo. A validation error MUST stop startup
+  with pydantic's field-level message. Secrets (such as proxy credentials) use secret types, so
+  they never appear in logs or reprs.
 - **Transport:** MCP over stdio (stdin/stdout) only. Logs go to stderr. Nothing other than
   protocol messages may be written to stdout.
 - **Packaging:** no Docker. The server must be installable and runnable with `uv` / `uvx`, or

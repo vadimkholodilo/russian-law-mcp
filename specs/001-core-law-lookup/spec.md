@@ -275,7 +275,9 @@ the current edition date is present, and the table of contents contains article 
 - **FR-031**: The repository MUST ship a default configuration that works out of the box. The
   user MUST be able to override any value without editing the code (via a config file path
   and/or environment variables), including the source URLs, the timeouts and retry policy, the
-  cache location, and the edition-recheck interval (FR-020).
+  cache location, the edition-recheck interval (FR-020), the proxy, and the log level and file.
+  All configuration MUST be validated as a whole at startup, and every invalid value MUST be
+  reported with its name and the reason.
 - **FR-032**: The server MUST accept an optional HTTP(S) proxy, set through configuration or an
   environment variable. When it's set, all outbound requests MUST go through it; when it isn't,
   requests go direct. Proxy credentials MUST NOT appear in logs, errors or tool output. An
